@@ -2,11 +2,50 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
+    {
+        // Some existing rows hold '0000-00-00 00:00:00' in created_at/updated_at. MySQL
+        // strict mode rejects those whenever the table is rebuilt (the img_link change
+        // below), so allow zero dates for this migration's session only. Data is untouched.
+        $previousMode = $this->allowZeroDates();
+
+        try {
+            $this->applyChanges();
+        } finally {
+            if ($previousMode !== null) {
+                DB::statement('SET SESSION sql_mode = ?', [$previousMode]);
+            }
+        }
+    }
+
+    /**
+     * Drop NO_ZERO_DATE / NO_ZERO_IN_DATE from the session sql_mode.
+     * Returns the original mode to restore, or null when not on MySQL/MariaDB.
+     */
+    private function allowZeroDates(): ?string
+    {
+        if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            return null;
+        }
+
+        $mode = (string) DB::selectOne('SELECT @@SESSION.sql_mode AS mode')->mode;
+
+        $relaxed = implode(',', array_filter(
+            explode(',', $mode),
+            fn (string $flag) => ! in_array($flag, ['NO_ZERO_DATE', 'NO_ZERO_IN_DATE'], true)
+        ));
+
+        DB::statement('SET SESSION sql_mode = ?', [$relaxed]);
+
+        return $mode;
+    }
+
+    private function applyChanges(): void
     {
         Schema::table('Employees_Data', function (Blueprint $table) {
             // Cognito file URLs carry a long signed token and can outgrow varchar(255).
