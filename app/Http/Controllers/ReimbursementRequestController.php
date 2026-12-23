@@ -151,7 +151,10 @@ class ReimbursementRequestController extends Controller
                     'expenses_amount' => data_get($data, 'SM.ExpenseAmount'),
 
                     // GM section
-                    'group_manager_full_name' => data_get($data, 'GM.GMFullName.FirstAndLast'),
+                    // The form renamed GMFullName to SpecialistFullName; the column keeps its
+                    // old name so the Excel query is unaffected. Fallback covers old payloads.
+                    'group_manager_full_name' => data_get($data, 'GM.SpecialistFullName.FirstAndLast')
+                        ?? data_get($data, 'GM.GMFullName.FirstAndLast'),
                     'approve' => data_get($data, 'GM.Approve'),
                     'notes' => data_get($data, 'GM.Note'), // FIX: "Note" not "Notes"
                     'rejection_reason' => data_get($data, 'GM.RejectionReason'),
